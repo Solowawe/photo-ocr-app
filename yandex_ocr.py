@@ -29,9 +29,17 @@ from typing import Optional, List, Dict, Tuple
 from io import BytesIO
 
 import requests
-import cv2
-import numpy as np
 from PIL import Image
+
+# OpenCV и NumPy опциональны (для предобработки изображений)
+try:
+    import cv2
+    import numpy as np
+    HAS_CV2 = True
+except ImportError:
+    HAS_CV2 = False
+    cv2 = None
+    np = None
 
 logger = logging.getLogger(__name__)
 
