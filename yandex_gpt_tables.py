@@ -33,7 +33,19 @@ CONFIG_PATH = str(Path(__file__).parent / "yandex_gpt_config.json")
 
 
 def load_config() -> dict:
-    """Загружает настройки Yandex GPT из JSON-файла."""
+    """Загружает настройки Yandex GPT из JSON-файла или переменных окружения."""
+    # Приоритет: переменные окружения > JSON-файл
+    env_api_key = os.environ.get("YANDEX_GPT_API_KEY", "")
+    env_model = os.environ.get("YANDEX_GPT_MODEL_URI", "")
+    env_base_url = os.environ.get("YANDEX_GPT_BASE_URL", "")
+
+    if env_api_key and env_model:
+        return {
+            "api_key": env_api_key,
+            "model": env_model,
+            "base_url": env_base_url or "https://llm.api.cloud.yandex.net/foundationModels/v1",
+        }
+
     if os.path.exists(CONFIG_PATH):
         try:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:

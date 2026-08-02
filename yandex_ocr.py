@@ -40,7 +40,21 @@ CONFIG_PATH = str(Path(__file__).parent / "yandex_config.json")
 
 
 def load_config() -> dict:
-    """Загружает настройки Yandex из JSON-файла."""
+    """Загружает настройки Yandex из JSON-файла или переменных окружения."""
+    # Приоритет: переменные окружения > JSON-файл
+    env_api_key = os.environ.get("YANDEX_API_KEY", "")
+    env_folder_id = os.environ.get("YANDEX_FOLDER_ID", "")
+    env_base_url = os.environ.get("YANDEX_BASE_URL", "")
+
+    if env_api_key and env_folder_id:
+        return {
+            "ocr": {
+                "api_key": env_api_key,
+                "folder_id": env_folder_id,
+                "base_url": env_base_url or "https://vision.api.cloud.yandex.net/vision/v1/batchAnalyze",
+            }
+        }
+
     if os.path.exists(CONFIG_PATH):
         try:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:
