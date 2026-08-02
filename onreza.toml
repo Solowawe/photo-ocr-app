@@ -1,0 +1,9 @@
+[build]
+command = "pip install -r requirements.txt"
+output = "."
+
+[run]
+command = "gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 4 --timeout 120 --log-level info"
+
+[env]
+PYTHON_VERSION = "3.11"
