@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Photo OCR App — Распознавание текста и таблиц из фото</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📄 Photo OCR App</h1>
+            <p class="subtitle">Распознавание текста и таблиц из фотографий (JPG, PNG)</p>
+        </header>
+
+        <main>
+            <!-- Секция загрузки -->
+            <section class="upload-section">
+                <!-- Переключатель режима: один файл / несколько -->
+                <div class="mode-toggle">
+                    <button class="mode-btn active" id="modeSingle" data-mode="single">📷 Один файл</button>
+                    <button class="mode-btn" id="modeBatch" data-mode="batch">📚 Несколько файлов</button>
+                </div>
+
+                <div class="upload-area" id="uploadArea">
+                    <div class="upload-icon">📁</div>
+                    <p class="upload-text">Перетащите фото сюда или нажмите для выбора</p>
+                    <p class="upload-hint" id="uploadHint">Поддерживаются JPG, PNG, BMP, TIFF</p>
+                    <input type="file" id="fileInput" accept=".jpg,.jpeg,.png,.bmp,.tiff,.tif" hidden>
+                    <button class="btn btn-primary" id="selectBtn">Выбрать файл</button>
+                </div>
+
+                <!-- Информация о выбранном файле (режим одного файла) -->
+                <div class="file-info" id="fileInfo" style="display:none;">
+                    <span id="fileName"></span>
+                    <button class="btn btn-small" id="changeFileBtn">✕</button>
+                </div>
+
+                <!-- Предпросмотр изображения -->
+                <div class="preview-container" id="previewContainer" style="display:none;">
+                    <img id="imagePreview" class="image-preview" alt="Предпросмотр">
+                </div>
+
+                <!-- Список выбранных файлов (режим пакетной загрузки) -->
+                <div class="file-list" id="fileList" style="display:none;">
+                    <div class="file-list-header">
+                        <span id="fileListCount">Выбрано файлов: 0</span>
+                        <button class="btn btn-small" id="clearFilesBtn">✕ Очистить</button>
+                    </div>
+                    <ul class="file-list-items" id="fileListItems"></ul>
+                </div>
+
+                <!-- Скрытый выбор OCR-движка (всегда Yandex OCR + GPT) -->
+                <input type="hidden" name="engine" value="yandex_gpt">
+
+                <button class="btn btn-success" id="processBtn" style="display:none;">
+                    🔍 Распознать текст
+                </button>
+            </section>
+
+            <!-- Прогресс -->
+            <section class="progress-section" id="progressSection" style="display:none;">
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+                <p class="progress-text" id="progressText">Обработка...</p>
+                <!-- Детальный прогресс для пакетной обработки -->
+                <div class="batch-progress" id="batchProgress" style="display:none;">
+                    <p class="batch-progress-text" id="batchProgressText"></p>
+                </div>
+            </section>
+
+            <!-- Результаты -->
+            <section class="results-section" id="resultsSection" style="display:none;">
+                <div class="results-header">
+                    <h2>Результаты распознавания</h2>
+                    <div class="results-actions">
+                        <button class="btn btn-outline" id="copyTextBtn">📋 Копировать текст</button>
+                        <a class="btn btn-download" id="downloadExcelBtn" href="#">📥 Excel</a>
+                        <a class="btn btn-word" id="downloadWordBtn" href="#">📄 Word</a>
+                    </div>
+                </div>
+
+                <!-- Статистика -->
+                <div class="stats" id="statsContainer">
+                    <div class="stat-card">
+                        <span class="stat-value" id="statChars">0</span>
+                        <span class="stat-label">символов</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-value" id="statLines">0</span>
+                        <span class="stat-label">строк</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-value" id="statTables">0</span>
+                        <span class="stat-label">таблиц</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-value" id="statFiles">0</span>
+                        <span class="stat-label">файлов</span>
+                    </div>
+                </div>
+
+                <!-- Навигация по файлам (для пакетной обработки) -->
+                <div class="file-tabs" id="fileTabs" style="display:none;"></div>
+
+                <!-- Таблицы -->
+                <div id="tablesContainer"></div>
+
+                <!-- Полный текст -->
+                <div class="text-result">
+                    <h3>📝 Распознанный текст</h3>
+                    <pre id="ocrText"></pre>
+                </div>
+            </section>
+
+            <!-- Ошибка -->
+            <section class="error-section" id="errorSection" style="display:none;">
+                <div class="error-message">
+                    <span class="error-icon">⚠️</span>
+                    <span id="errorText"></span>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <p>Photo OCR App</p>
+            <p class="footer-contact">Вопросы и пожелания: <a href="https://max.ru/join/YTstFwSsEC7vsjgs-cjfbj3gw2e58vX1cww6mmARst0" target="_blank" rel="noopener">группа Макс Photo OCR App</a></p>
+        </footer>
+    </div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
