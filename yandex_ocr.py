@@ -106,6 +106,23 @@ def _preprocess_image(image_path: str, aggressive: bool = False) -> Optional[byt
     Returns:
         Байты обработанного изображения в JPEG или None при ошибке
     """
+    if not HAS_CV2:
+        # opencv-python не установлен — читаем через Pillow
+        try:
+            from PIL import Image
+            import io
+            pil_img = Image.open(image_path)
+            # Конвертируем в RGB, если нужно
+            if pil_img.mode != "RGB":
+                pil_img = pil_img.convert("RGB")
+            buf = io.BytesIO()
+            pil_img.save(buf, format="JPEG", quality=95)
+            logger.info("Предобработка: opencv не доступен, используем Pillow")
+            return buf.getvalue()
+        except Exception as e:
+            logger.error(f"Ошибка чтения изображения через Pillow: {e}")
+            return None
+
     try:
         img = cv2.imread(image_path)
         if img is None:
