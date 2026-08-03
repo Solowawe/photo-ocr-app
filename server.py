@@ -347,7 +347,7 @@ def _add_table_to_document(document, table_data: Dict, table_number: int):
         word_row = word_table.rows[r_idx + 1]
         aligned = (row + [""] * num_cols)[:num_cols]
         for c_idx, cell_text in enumerate(aligned):
-            word_row.cells[c_idx].text = cell_text
+            word_row.cells[c_idx].text = cell_text if cell_text is not None else ""
 
     document.add_paragraph()  # отступ после таблицы
 
@@ -631,6 +631,8 @@ def _process_single_image(upload_path: str, original_filename: str, timestamp: s
             for i in range(len(tables)):
                 structure.append({"type": "table", "table_index": i})
             logger.info(f"Yandex GPT (старый формат): {len(tables)} таблиц")
+        else:
+            logger.warning(f"Yandex GPT: неожиданный тип результата: {type(gpt_result).__name__}")
 
     return {
         "success": True,

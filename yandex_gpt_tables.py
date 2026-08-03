@@ -115,7 +115,11 @@ def analyze_tables_with_gpt(text: str) -> Dict:
                 result["text"] = parsed.get("text", result["text"])
                 logger.info(f"Yandex GPT: обнаружено {len(result['tables'])} таблиц, "
                            f"{len(result['structure'])} блоков структуры")
-                return result
+                if len(result['tables']) == 0:
+                    # Не возвращаем результат — пробуем fallback
+                    pass
+                else:
+                    return result
             elif parsed and isinstance(parsed, list) and len(parsed) > 0:
                 # Старый формат (только таблицы) — создаём структуру
                 result["tables"] = parsed
@@ -123,10 +127,12 @@ def analyze_tables_with_gpt(text: str) -> Dict:
                 result["text"] = _remove_table_text_from_full(text, parsed)
                 logger.info(f"Yandex GPT (старый формат): {len(parsed)} таблиц")
                 return result
+            else:
+                logger.warning(f"Yandex GPT: парсинг не дал результата. parsed={parsed}")
         else:
             logger.warning("Yandex GPT: не удалось получить ответ")
     except Exception as e:
-        logger.error(f"Yandex GPT: ошибка первого прохода: {e}")
+        logger.error(f"Yandex GPT: ошибка первого прохода: {e}", exc_info=True)
 
     # --- Второй проход: запасной промпт (если первый не нашёл таблицы) ---
     logger.info("Yandex GPT: первый проход не дал таблиц, пробуем запасной промпт...")
@@ -143,16 +149,49 @@ def analyze_tables_with_gpt(text: str) -> Dict:
             result["structure"] = parsed.get("structure", [])
             result["tables"] = parsed.get("tables", [])
             result["text"] = parsed.get("text", result["text"])
+            logger.info(f"Yandex GPT (запасной): {len(result['tables'])} таблиц, {len(result['structure'])} блоков")
         elif parsed and isinstance(parsed, list):
             result["tables"] = parsed
             result["structure"] = _build_structure_from_tables(text, parsed)
             result["text"] = _remove_table_text_from_full(text, parsed)
+            logger.info(f"Yandex GPT (запасной): {len(parsed)} таблиц")
+        else:
+            logger.warning(f"Yandex GPT (запасной): парсинг не дал результата. parsed={parsed}")
 
-        logger.info(f"Yandex GPT (запасной): обнаружено {len(result['tables'])} таблиц")
+        if len(result['tables']) > 0:
+            return result
+        # Если таблиц всё ещё нет — пробуем агрессивный промпт
+        logger.info("Yandex GPT: запасной промпт не дал таблиц, пробуем агрессивный промпт...")
+
+    except Exception as e:
+        logger.error(f"Yandex GPT: ошибка запасного прохода: {e}", exc_info=True)
+
+    # --- Третий проход: агрессивный промпт (если первые два не нашли таблицы) ---
+    aggressive_prompt = _build_aggressive_prompt(text)
+    try:
+        result_json = _call_yandex_gpt(api_key, model_uri, base_url, aggressive_prompt)
+        if not result_json:
+            logger.warning("Yandex GPT: агрессивный промпт не дал ответа")
+            return result
+
+        parsed = _parse_gpt_response(result_json)
+        if parsed and isinstance(parsed, dict):
+            result["structure"] = parsed.get("structure", [])
+            result["tables"] = parsed.get("tables", [])
+            result["text"] = parsed.get("text", result["text"])
+            logger.info(f"Yandex GPT (агрессивный): {len(result['tables'])} таблиц, {len(result['structure'])} блоков")
+        elif parsed and isinstance(parsed, list):
+            result["tables"] = parsed
+            result["structure"] = _build_structure_from_tables(text, parsed)
+            result["text"] = _remove_table_text_from_full(text, parsed)
+            logger.info(f"Yandex GPT (агрессивный): {len(parsed)} таблиц")
+        else:
+            logger.warning(f"Yandex GPT (агрессивный): парсинг не дал результата. parsed={parsed}")
+
         return result
 
     except Exception as e:
-        logger.error(f"Yandex GPT: ошибка запасного прохода: {e}")
+        logger.error(f"Yandex GPT: ошибка агрессивного прохода: {e}", exc_info=True)
         return result
 
 
@@ -396,37 +435,146 @@ def _build_fallback_prompt(text: str) -> str:
     if len(text) > max_chars:
         text = text[:max_chars] + "\n\n...(текст обрезан)"
 
-    prompt = f"""Проанализируй текст, полученный после OCR-распознавания документа.
+    prompt = f"""Ты — детектив по поиску таблиц в испорченном OCR-тексте.
 
-Твоя задача — найти в тексте ЛЮБЫЕ повторяющиеся структуры, которые могут быть таблицей.
+Дан текст, полученный после OCR-распознавания документа. OCR мог разорвать
+строки таблицы на отдельные фрагменты, потерять разделители колонок,
+перепутать порядок. Твоя задача — восстановить таблицу из этого "пазла".
 
-Признаки таблицы:
-- Повторяющиеся паттерны: число-слово-число, дата-текст-число и т.п.
-- Строки одинаковой длины, разделённые пробелами или табуляцией
-- Списки с колонками (даже если разделители потеряны при OCR)
-- Группы строк, где каждая строка содержит однотипные данные
-- Вертикальные списки, где заголовки и значения идут парами
+АЛГОРИТМ ПОИСКА ТАБЛИЦЫ:
+1. Найди в тексте ПОВТОРЯЮЩИЕСЯ ПАТТЕРНЫ — группы строк, где:
+   - Каждая группа содержит однотипные данные (название + число + единица измерения и т.п.)
+   - Есть строка-заголовок, описывающая колонки
+   - Данные идут блоками по N строк (например, 3 строки на одну запись)
+2. Если строки таблицы разорваны — СОБЕРИ ИХ: каждая группа последовательных
+   строк, относящихся к одной записи, должна стать одной строкой таблицы
+3. Определи названия колонок ИЗ ТЕКСТА (заголовки могут быть в начале таблицы)
 
-Определи названия колонок САМ на основе содержимого текста.
-Каждая строка таблицы — это одна запись со своими характеристиками.
+ПРИЗНАКИ ТАБЛИЦЫ (даже в испорченном OCR):
+- Повторяющиеся паттерны: число-слово-число, дата-текст-число
+- Строки, где каждый фрагмент отделён пробелом или табуляцией
+- Группы строк одинаковой структуры (например: "что-то: число единица")
+- Вертикальные списки с парами "параметр: значение"
+- Текст, где после заголовка идут несколько однотипных записей
+- Если видишь "0, 1 кг", "2%" и т.п. — это могут быть ячейки таблицы
 
-ВАЖНО: Весь текст, который находится внутри таблицы (в ячейках),
-должен оставаться ТОЛЬКО в таблице. НЕ извлекай текст из таблицы
-в отдельное поле. Если текст уже является частью таблицы — он остаётся
-только в таблице, не дублируй его.
+ВАЖНО:
+- Если видишь, что одна строка таблицы разорвана на несколько строк OCR —
+  СОЕДИНИ ИХ в одну строку таблицы
+- Названия колонок определи САМ на основе содержимого
+- Весь текст из таблицы остаётся ТОЛЬКО в таблице
+- Если совсем нет таблицы — верни пустой массив []
 
-Верни JSON-массив таблиц:
+ПРИМЕР: Разорванная OCR таблица
+Вход:
+"Наименование
+Количество
+Цена
+Кирпич красный
+500 шт
+12.50
+Песок строительный
+2 м3
+850.00"
+
+Ожидаемый JSON:
 [
   {{
-    "headers": ["название колонки 1", "название колонки 2", ...],
+    "headers": ["Наименование", "Количество", "Цена"],
     "rows": [
-      ["значение1", "значение2", ...],
-      ["значение1", "значение2", ...]
+      ["Кирпич красный", "500 шт", "12.50"],
+      ["Песок строительный", "2 м3", "850.00"]
     ]
   }}
 ]
 
-Если таблиц нет, верни [].
+Верни JSON-массив таблиц. Если таблиц нет, верни [].
+
+Текст:
+---
+{text}
+---
+JSON:"""
+
+    return prompt
+
+
+def _build_aggressive_prompt(text: str) -> str:
+    """
+    Третий, самый агрессивный промпт для Yandex GPT, когда первые два не нашли таблиц.
+    
+    Этот промпт использует кардинально другой подход: он просит GPT найти
+    повторяющиеся паттерны в разорванном OCR-тексте и "склеить" строки таблицы.
+    Содержит универсальный пример, не привязанный к конкретному числу колонок.
+    """
+    max_chars = 12000
+    if len(text) > max_chars:
+        text = text[:max_chars] + "\n\n...(текст обрезан)"
+
+    prompt = f"""Ты — ИИ, который восстанавливает таблицы из сильно испорченного OCR-текста.
+
+Дан текст, где OCR разорвал строки таблицы на отдельные фрагменты.
+Твоя задача — найти таблицу и восстановить её структуру.
+
+ВАЖНЕЙШЕЕ ПРАВИЛО: Каждая строка таблицы может быть разорвана на НЕСКОЛЬКО
+последовательных строк текста. Ты должен "склеить" их обратно в одну строку таблицы.
+
+АЛГОРИТМ:
+1. Найди в тексте ПОВТОРЯЮЩИЕСЯ ГРУППЫ строк — каждая группа это одна строка таблицы
+2. Определи, сколько строк в одной группе (обычно 2-5 строк на одну запись)
+3. "Склей" строки внутри каждой группы в одну строку таблицы
+4. Определи заголовки колонок из текста — их количество может быть любым (3, 4, 5, 6, 7, 8 и т.д.)
+5. Раздели склеенную строку на ОТДЕЛЬНЫЕ ЯЧЕЙКИ — каждую в свою колонку
+
+ВАЖНО:
+- Количество колонок определи САМ по структуре текста
+- Каждая колонка должна содержать ТОЛЬКО СВОИ данные
+- Если видишь "0, 1 кг" и "2%" и "30 лет" — это РАЗНЫЕ колонки, не склеивай их
+- Названия работ, места, объёмы, мощности, нормативы, платы, классы — ВСЁ разные колонки
+- НЕ СКЛЕИВАЙ разные колонки в одну ячейку!
+
+ПРИЗНАКИ ТАБЛИЦЫ:
+- Повторяющиеся паттерны: "текст, число, единица измерения, число, единица измерения"
+- Группы строк, где первая строка содержит название, а следующие — числовые значения
+- Повторяющиеся заголовки или структура через каждые N строк
+
+ПРИМЕР (разорванный OCR, 4 колонки):
+Вход:
+"Наименование
+Единица измерения
+Количество
+Цена
+Товар А
+шт
+10
+500
+Товар Б
+кг
+5
+200
+Товар В
+м
+20
+150"
+
+Выход:
+[
+  {{
+    "headers": ["Наименование", "Единица измерения", "Количество", "Цена"],
+    "rows": [
+      ["Товар А", "шт", "10", "500"],
+      ["Товар Б", "кг", "5", "200"],
+      ["Товар В", "м", "20", "150"]
+    ]
+  }}
+]
+
+ПРАВИЛА:
+- Если строки таблицы разорваны — СОЕДИНИ ИХ
+- Названия колонок и ИХ КОЛИЧЕСТВО определи САМ из текста
+- Количество колонок может быть любым (3, 4, 5, 6, 7, 8 и т.д.)
+- Если таблицы нет — верни []
+- Верни ТОЛЬКО JSON, без пояснений
 
 Текст:
 ---
@@ -523,6 +671,7 @@ def _parse_gpt_response(response_text: str) -> Optional[Union[Dict, List[Dict]]]
     GPT может вернуть JSON как в чистом виде, так и внутри markdown-блоков ```json ... ```.
     """
     if not response_text:
+        logger.warning("_parse_gpt_response: пустой response_text")
         return None
 
     # Пробуем извлечь JSON из markdown-блока
@@ -577,38 +726,51 @@ def _parse_gpt_response(response_text: str) -> Optional[Union[Dict, List[Dict]]]
             if "headers" in data and "rows" in data:
                 valid_tables = _normalize_tables([data])
                 return valid_tables
+        logger.warning(f"_parse_gpt_response: неизвестный формат данных: {type(data).__name__}, ключи={list(data.keys()) if isinstance(data, dict) else 'N/A'}")
         return None
 
 
 def _normalize_tables(tables: List[Dict]) -> List[Dict]:
     """Валидация и нормализация списка таблиц."""
     if not isinstance(tables, list):
+        logger.warning(f"_normalize_tables: передан не список, а {type(tables).__name__}")
         return []
 
     valid_tables = []
-    for table in tables:
+    for i, table in enumerate(tables):
         if not isinstance(table, dict):
+            logger.warning(f"_normalize_tables: таблица[{i}] не dict, а {type(table).__name__}")
             continue
 
         headers = table.get("headers", [])
         rows = table.get("rows", [])
 
-        if not headers or not rows:
+        if not headers:
+            logger.warning(f"_normalize_tables: таблица[{i}] без headers, пропущена. keys={list(table.keys())}")
+            continue
+        if not rows:
+            logger.warning(f"_normalize_tables: таблица[{i}] без rows, пропущена. headers={headers}")
             continue
 
         # Нормализуем строки
         max_cols = len(headers)
         normalized_rows = []
-        for row in rows:
+        for j, row in enumerate(rows):
             if isinstance(row, list):
                 aligned = (row + [""] * max_cols)[:max_cols]
+                # Заменяем None на пустую строку
+                aligned = [cell if cell is not None else "" for cell in aligned]
                 normalized_rows.append(aligned)
+            else:
+                logger.warning(f"_normalize_tables: таблица[{i}], строка[{j}] не list, а {type(row).__name__}")
 
         if normalized_rows:
             valid_tables.append({
                 "headers": headers,
                 "rows": normalized_rows,
             })
+        else:
+            logger.warning(f"_normalize_tables: таблица[{i}] не прошла нормализацию (0 строк)")
 
     return valid_tables
 

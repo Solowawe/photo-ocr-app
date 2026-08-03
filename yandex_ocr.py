@@ -261,7 +261,7 @@ def _do_yandex_ocr_request(api_key: str, folder_id: str, base_url: str,
             base_url,
             headers=headers,
             json=payload,
-            timeout=30,
+            timeout=(60, 120),  # (connect_timeout, read_timeout) — больше времени на чтение ответа
         )
 
         if response.status_code != 200:
