@@ -42,7 +42,7 @@ logger = logging.getLogger(__name__)
 # Конфигурация Flask
 # ============================================================
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024  # 20 MB
+app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024  # 50 MB
 app.config["UPLOAD_FOLDER"] = "uploads"
 app.config["RESULT_FOLDER"] = "results"
 os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
