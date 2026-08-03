@@ -10,8 +10,6 @@ import logging
 from datetime import datetime
 from typing import List, Dict, Optional, Tuple
 
-import cv2
-import numpy as np
 from PIL import Image
 import pandas as pd
 
@@ -22,13 +20,6 @@ from yandex_ocr import (
     recognize_text_yandex,
     recognize_text_yandex_structured,
     is_configured as yandex_configured,
-)
-
-# Импорт Google Document AI
-from google_ocr import (
-    recognize_text_google,
-    recognize_text_google_with_tables,
-    is_configured as google_configured,
 )
 
 # Импорт Yandex GPT для анализа таблиц
