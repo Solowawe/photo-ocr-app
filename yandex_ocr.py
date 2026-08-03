@@ -115,9 +115,20 @@ def _preprocess_image(image_path: str, aggressive: bool = False) -> Optional[byt
             # Конвертируем в RGB, если нужно
             if pil_img.mode != "RGB":
                 pil_img = pil_img.convert("RGB")
+            # Увеличиваем маленькие изображения для лучшего OCR
+            target_size = 1600
+            w, h = pil_img.size
+            min_side = min(w, h)
+            if min_side < target_size:
+                scale = target_size / min_side
+                scale = min(scale, 4.0)
+                new_w = int(w * scale)
+                new_h = int(h * scale)
+                pil_img = pil_img.resize((new_w, new_h), Image.LANCZOS)
+                logger.info(f"  Pillow: увеличение в {scale:.1f}x -> {new_w}x{new_h}")
             buf = io.BytesIO()
-            pil_img.save(buf, format="JPEG", quality=95)
-            logger.info("Предобработка: opencv не доступен, используем Pillow")
+            pil_img.save(buf, format="JPEG", quality=97, subsampling=0)
+            logger.info(f"Предобработка: opencv не доступен, используем Pillow ({buf.tell()} байт)")
             return buf.getvalue()
         except Exception as e:
             logger.error(f"Ошибка чтения изображения через Pillow: {e}")
