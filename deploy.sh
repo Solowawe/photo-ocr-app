@@ -10,7 +10,7 @@ set -e
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_NAME="photo-ocr-app"
-DOMAIN="onreza.ru"
+DOMAIN="relaxdev.ru"
 PORT=5050
 USER="www-data"
 
