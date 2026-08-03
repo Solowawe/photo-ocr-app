@@ -780,6 +780,26 @@ footer {
     border-color: var(--primary);
 }
 
+.file-tab.dragging {
+    opacity: 0.4;
+    border-style: dashed;
+}
+
+.file-tab.drag-over {
+    border-color: var(--primary);
+    background: rgba(99, 102, 241, 0.1);
+    transform: scale(1.05);
+    box-shadow: 0 2px 8px rgba(99, 102, 241, 0.3);
+}
+
+.file-tab[draggable="true"] {
+    cursor: grab;
+}
+
+.file-tab[draggable="true"]:active {
+    cursor: grabbing;
+}
+
 /* ============================================================
    Stat Card for Files count
    ============================================================ */

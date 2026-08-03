@@ -1,9 +1,9 @@
 [build]
-command = "python3 -m ensurepip --upgrade && python3 -m pip install -r requirements.txt"
+command = "apt-get update -qq && apt-get install -y -qq python3.11 python3.11-venv python3-pip && python3.11 -m pip install -r requirements.txt"
 output_dir = "."
 
 [run]
-command = "python3 -m gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 4 --timeout 120 --log-level info"
+command = "python3.11 -m gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 4 --timeout 120 --log-level info"
 
 [env]
 PYTHON_VERSION = "3.11"

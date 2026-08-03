@@ -682,7 +682,6 @@ if __name__ == "__main__":
 
     # Информация о доступных движках
     yandex_ok = yandex_configured()
-    google_ok = google_configured()
     gpt_ok = gpt_configured()
 
     print(f"\n{'='*60}")
@@ -692,7 +691,6 @@ if __name__ == "__main__":
     print(f"  Available OCR engines:")
     print(f"    Yandex OCR:      [{'OK' if yandex_ok else 'NO'}] configured")
     print(f"    Yandex GPT:      [{'OK' if gpt_ok else 'NO'}] configured (tables)")
-    print(f"    Google Doc AI:   [{'OK' if google_ok else 'NO'}] configured")
     print(f"{'='*60}\n")
 
     app.run(host="0.0.0.0", port=port, debug=True)

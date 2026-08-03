@@ -497,6 +497,56 @@
             tab.title = fileResult.success
                 ? `${fileResult.stats.text_length} символов, ${fileResult.stats.tables_count} таблиц`
                 : (fileResult.error || "Ошибка");
+
+            // Drag-and-drop для перестановки табов
+            tab.draggable = true;
+            tab.dataset.index = index;
+
+            tab.addEventListener("dragstart", (e) => {
+                e.dataTransfer.setData("text/plain", index);
+                tab.classList.add("dragging");
+                // Чтобы Firefox не показывал миниатюру текста
+                e.dataTransfer.effectAllowed = "move";
+            });
+
+            tab.addEventListener("dragend", () => {
+                tab.classList.remove("dragging");
+                document.querySelectorAll(".file-tab").forEach(t => t.classList.remove("drag-over"));
+            });
+
+            tab.addEventListener("dragover", (e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                document.querySelectorAll(".file-tab").forEach(t => t.classList.remove("drag-over"));
+                tab.classList.add("drag-over");
+            });
+
+            tab.addEventListener("dragleave", () => {
+                tab.classList.remove("drag-over");
+            });
+
+            tab.addEventListener("drop", (e) => {
+                e.preventDefault();
+                tab.classList.remove("drag-over");
+                const fromIndex = parseInt(e.dataTransfer.getData("text/plain"), 10);
+                const toIndex = parseInt(tab.dataset.index, 10);
+                if (fromIndex === toIndex) return;
+
+                // Переставляем в массиве results
+                const [moved] = results.splice(fromIndex, 1);
+                results.splice(toIndex, 0, moved);
+
+                // Перестраиваем табы
+                buildFileTabs(results);
+
+                // Активируем таб на позиции toIndex
+                const tabs = document.querySelectorAll(".file-tab");
+                if (tabs[toIndex]) {
+                    tabs[toIndex].classList.add("active");
+                    showFileResult(results, toIndex);
+                }
+            });
+
             tab.addEventListener("click", () => {
                 document.querySelectorAll(".file-tab").forEach(t => t.classList.remove("active"));
                 tab.classList.add("active");
