@@ -1,9 +1,9 @@
 [build]
-command = "python -m ensurepip --upgrade && python -m pip install -r requirements.txt"
+command = "python3 -m ensurepip --upgrade && python3 -m pip install -r requirements.txt"
 output_dir = "."
 
 [run]
-command = "gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 4 --timeout 120 --log-level info"
+command = "python3 -m gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 4 --timeout 120 --log-level info"
 
 [env]
 PYTHON_VERSION = "3.11"
