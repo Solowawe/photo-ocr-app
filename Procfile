@@ -1,0 +1,1 @@
+web: gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 4 --timeout 600 --log-level info
